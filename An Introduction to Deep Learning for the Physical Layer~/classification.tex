@@ -1,0 +1,64 @@
+\subsection{CNNs for  classification tasks}\label{ssec:classification}
+
+Many signal processing functions within the physical layer can be learned as either regression or classification tasks. Here we look at the well-known problem of modulation classification of single carrier modulation schemes based on sampled radio frequency time-series data, i.e., IQ samples. This task has been accomplished for years through the approach of expert feature engineering and either analytic decision trees (single trees are widely used in practice) or trained discrimination methods operating on a compact feature space, such as support vector machines, random forests, or small feedforward \acp{NN} \cite{nandi1998algorithms}. Some recent methods take a step beyond this using pattern recognition on expert feature maps, such as the spectral coherence function or $\alpha$-profile, combined with \ac{NN}-based classification \cite{fehske2005new}. However, approaches to this point have not sought to use feature learning on raw time-series data in the radio domain. This is however now the norm in computer vision which motivates our approach here.
+
+As is widely done for image classification, we leverage a series of narrowing convolutional layers followed by dense/fully-connected layers and terminated with a dense softmax layer for our classifier (similar to a VGG architecture \cite{simonyan2014very}). The layout is provided in Table~\ref{tab:cnn-layout} and we refer to the source code \cite{radioML} for further implementation details. The dataset\footnote{RML2016.10b---\url{https://radioml.com/datasets/radioml-2016-10-dataset/}} for this benchmark consists of $1.2$M sequences of 128 complex-valued basedband IQ samples corresponding to ten different digital and analog single-carrier modulation schemes (AM, FM, PSK, QAM, etc.) that have gone through a wireless channel with harsh realistic effects including multipath fading, sample rate and center frequency offset \cite{o2016convolutional}. The samples are taken at 20 different \acp{SNR} within the range from $-20\,$dB to $18\,$dB.
+
+In Fig.~\ref{fig:classifier}, we compare the classification accuracy of the \ac{CNN} against that of extreme gradient boosting\footnote{At the time of writing of this document, XGB (\url{http://xgboost.readthedocs.io/}) was together with \acp{CNN} the \ac{ML} model that consistently won competions on the data-science platform Kaggle (\url{https://www.kaggle.com/}).} with 1000 estimators, as well as a single scikit-learn tree \cite{scikit-learn}, operating on a mix of 16 analog and cumulant expert features as proposed in \cite{nandi1998algorithms} and \cite{abdelmutalab2016automatic}. The short-time nature of the examples places this task on difficult end of the modulation classification spectrum since we cannot compute expert features with high stability over long periods of time. We can see that the \ac{CNN} outperforms the boosted feature-based classifier by around 4\,dB in the low to medium \ac{SNR} range while the performance at high \ac{SNR} is almost identical. Performance in the single tree case is about $6\,$dB worse than the \ac{CNN} at medium \ac{SNR} and $3.5\,$\% worse at high \ac{SNR}.  Fig.~\ref{fig:confusion} shows the confusion matrix for the \ac{CNN} at $\text{SNR}=10\,\text{dB}$ revealing confusing cases for the \ac{CNN} are between QAM16 and QAM64 and between analog modulations Wideband FM (WBFM) and double-sideband AM (AM-DSB), even at high SNR. The confusion between AM and FM arises during times when the underlying voice signal is idle or does not cary much information. The distinction between QAM16 and QAM64 is very hard with a short-time observation over only a few symbols which share constellation points.
+The accuracy of the feature-based classifier saturates at high \ac{SNR} for the same reasons. In \cite{george2016deep}, the authors report on a successful application of a similar \ac{CNN}  for the detection of black hole mergers in astrophysics from noisy time-series data. 
+
+\begin{figure}
+ \centering
+ \begin{tikzpicture}
+  \begin{axis}[
+    xmin=-20,
+    xmax=18,
+    ymin=0,
+    ymax=1,
+    grid=major,
+    xlabel={SNR},
+    ylabel={Correct classification probability},
+    legend pos=south east,
+    legend cell align={left},
+    ]   
+   \addplot[blue, thick, mark=o] 
+    table [x=xa, y=ya, col sep=comma]{cnn_raw_accuracy.csv};
+    \addplot[red, thick, mark=square] 
+    table [x=xa, y=ya, col sep=comma]{xgb_expert_accuracy.csv};
+    \addplot[green, thick, mark=triangle] 
+    table [x=xa, y=ya, col sep=comma]{dtree_expert_accuracy.csv};    
+     \addplot[black, thick, densely dashed] plot coordinates {(-20,0.1)(18,0.1)};
+     
+   \legend{{CNN}, {Boosted Tree},{Single Tree},{Random Guessing}}
+  \end{axis}
+ \end{tikzpicture}
+ \caption{Classifier performance comparison versus \ac{SNR}}\label{fig:classifier}
+\end{figure}
+
+\begin{table}
+\renewcommand{\arraystretch}{1.0} 
+\centering
+\caption{Layout of the \ac{CNN} for modulation classification with 324,330 trainable parameters
+}
+\label{tab:cnn-layout}
+\begin{tabular}{l|l}
+ Layer    & Output dimensions    \\\hline
+ Input & $2\times 128$ \\
+ Convolution (128 filters, size $2\times 8$) + ReLU  & $128 \times 121$ \\
+ Max Pooling (size 2, strides 2) & $128 \times 60$\\
+ Convolution (64 filters, size $1\times 16$) + ReLU & $64\times 45$ \\
+  Max Pooling (size 2, strides 2) & $64 \times 22$\\
+ Flatten & $1408$ \\
+ Dense + ReLU & $128$ \\
+  Dense + ReLU & $64$ \\
+ Dense + ReLU & $32$ \\
+ Dense + softmax & $10$ 
+\end{tabular}
+\end{table}
+
+
+\begin{figure}
+\centering
+\includegraphics[width=0.422\textwidth]{confusion}\vskip-4mm
+\caption{Confusion matrix of the \ac{CNN}  ($\text{SNR}=10\,$dB)}\label{fig:confusion}
+\end{figure}

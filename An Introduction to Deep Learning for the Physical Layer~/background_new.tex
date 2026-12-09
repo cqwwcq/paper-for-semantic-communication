@@ -1,0 +1,84 @@
+\section{Deep learning basics}\label{sec:dl}
+A feedforward \ac{NN} (or \ac{MLP}) with $L$ layers describes a mapping $f(\rv_0; \thetav): \RR^{N_{0}} \mapsto \RR^{N_{L}}$ of an input vector ${\rv_0\in\RR^{N_0}}$ to an output vector ${\rv_L\in\RR^{N_L}}$ through $L$ iterative processing steps:
+\begin{align}
+\rv_\ell = f_\ell(\rv_{\ell-1}; \theta_\ell), \qquad \ell=1,\dots,L
+\end{align}
+where $f_\ell(\rv_{\ell-1};\theta_\ell): \RR^{N_{\ell-1}} \mapsto \RR^{N_{\ell}}$ is the mapping carried out by the $\ell$th layer. This mapping depends not only on the output vector $\rv_{\ell-1}$ from the previous layer but also on a set of parameters $\theta_\ell$. Moreover, the mapping can be stochastic, i.e., $f_\ell$ can be a function of some random variables. We use ${\thetav=\{\theta_1,\dots,\theta_L\}}$ to denote the set of all parameters of the network. The $\ell$th layer is called \emph{dense} or \emph{fully-connected} if $f_\ell(\rv_{\ell-1}; \theta_\ell)$ has the form
+\begin{align}\label{eq:dense-layer}
+f_\ell(\rv_{\ell-1}; \theta_\ell) = \sigma\left( \Wm_\ell \rv_{\ell-1} + \bv_\ell \right)
+\end{align}
+where $\Wm_\ell\in\RR^{N_\ell\times N_{\ell-1}}$, $\bv_\ell\in\RR^{N_\ell}$,
+and $\sigma(\cdot)$ is an \emph{activation} function which we will be defined shortly. The set of parameters for this layer is  $\theta_\ell=\{\Wm_\ell, \bv_\ell\}$. Table~\ref{tab:layer-types} lists several other layer types together with their mapping functions and parameters which are used in this manuscript. All layers with stochastic mappings generate a new random mapping each time they are called. For example, the noise layer simply adds a Gaussian noise vector with zero mean and covariance matrix $\beta\Id_{N_{\ell-1}}$ to the input. Thus, it generates a different output for the same input each time it is called. The activation function $\sigma(\cdot)$ in \eqref{eq:dense-layer} introduces a non-linearity which is important for the so-called \emph{expressive power} of the \ac{NN}. Without this non-linearity there would be not much of an advantage of stacking multiple layers on top of each other. Generally, the activation function is applied individually to each element of its input vector, i.e.,  $[\sigma(\uv)]_i = \sigma(u_i)$. Some commonly used activation functions are listed in Table~\ref{tab:activation-functions}.\footnote{The linear activation function is typically used at the output layer in the context of regression tasks, i.e., estimation of a real-valued vector.} \acp{NN} are generally trained using labeled training data, i.e., a set of input-output vector pairs $(\rv_{0,i}, \rv^\star_{L,i})$, $i=1,\dots,S$, where $\rv^\star_{L,i}$ is the desired output of the neural network when $\rv_{0,i}$ is used as input. The goal of the training process is to minimize the loss 
+\begin{align}
+L(\thetav) = \frac1S\sum_{i=1}^S l(\rv^\star_{L,i},\rv_{L,i})
+\end{align}
+with respect to the parameters in $\thetav$, where ${l(\uv,\vv): \RR^{N_L}\times \RR^{N_L} \mapsto \RR}$ is the loss function and $\rv_{L,i}$ is the output of the \ac{NN} when $\rv_{0,i}$ is used as input. Several relevant loss functions are provided in Table~\ref{tab:loss-functions}. Different norms (e.g., $L1$, $L2$) of parameters or activations can be added to the loss function to favor solutions with small or sparse values (a form of regularization). The most popular algorithm to find good sets of parameters $\thetav$ is \ac{SGD} which starts with some random initial values of $\thetav = \thetav_0$ and then updates $\thetav$ iteratively as
+\begin{align}\label{eq:sgd}
+\thetav_{t+1} = \thetav_t - \eta  \nabla\tilde{L}(\thetav_t)
+\end{align}
+where $\eta>0$ is the learning rate and $\tilde{L}(\thetav)$ is an approximation of the loss function which is computed for a random \emph{mini-batch} of training examples $\Sc_t \subset \{1,2,\dots,S\}$ of size $S_t$ at each iteration, i.e.,
+\begin{align}\label{eq:def_loss}
+\tilde{L}(\thetav) = \frac1{S_t}\sum_{i\in \Sc_t} l(\rv^\star_{L,i},\rv_{L,i}).
+\end{align}
+By choosing $S_t$ small compared to $S$, the gradient computation complexity is significantly reduced while still reducing weight update variance. Note that there are many variants of the \ac{SGD} algorithm which dynamically adapt the learning rate to improve convergence \cite[Ch.~8.5]{Goodfellow-et-al-2016-Book}. The gradient in \eqref{eq:sgd} can be very efficiently computed through the backpropagation algorithm \cite[Ch.~6.5]{Goodfellow-et-al-2016-Book}. Definition and training of \acp{NN} of almost arbitrary shape can be easily done with one of the many existing \ac{DL} libraries presented in Section~\ref{sec:ml-lib}.
+
+\begin{table}
+\renewcommand{\arraystretch}{1.2} 
+\centering
+\caption{List of layer types}
+\label{tab:layer-types}
+\begin{tabular}{c|c|c}
+Name    & $f_\ell(\rv_{\ell-1}; \theta_\ell)$              & $\theta_\ell$        \\\hline
+Dense    & $\sigma\left( \Wm_\ell \rv_{\ell-1} + \bv_\ell \right)$                    & $\Wm_\ell, \bv_\ell$ \\
+Noise & $\rv_{\ell-1} + \nv$, $\nv\sim\Nc(\zerov,\beta\Id_{N_{\ell-1}})$           & none     \\
+Dropout \cite{srivastava2014dropout} & $\dv \odot \rv_{\ell-1}$, $d_i\sim \operatorname{Bern}(\alpha)$ & none  \\
+Normalization & e.g., $\frac{\sqrt{N_{\ell-1}}\rv_{\ell-1}}{\lVert \rv_{\ell-1} \rVert_2}$ &    none
+\end{tabular}
+\end{table}
+
+\begin{table}
+\renewcommand{\arraystretch}{1.2} 
+\centering
+\caption{List of activation functions}
+\label{tab:activation-functions}
+\begin{tabular}{c|c|c}
+Name    & $[\sigma(\bf u)]_i$              & Range        \\\hline
+linear & $u_i$ & $(-\infty,\infty)$ \\
+ReLU \cite{nair2010rectified}    & $\max(0,u_i)$                    & $[0,\infty)$ \\
+tanh    & $\tanh(u_i)$                      & $(-1,1)$\\
+sigmoid & $\frac{1}{1+e^{-u_i}}$           & $(0,1)$     \\
+softmax & $\frac{e^{u_i}}{\sum_j e^{u_j}}$ & $(0,1)$     
+\end{tabular}
+\end{table}
+
+\begin{table}[t!]
+\renewcommand{\arraystretch}{1.2} 
+\centering
+\caption{List of loss functions}
+\label{tab:loss-functions}
+\begin{tabular}{c|c}
+Name    & $l(\uv,\vv)$    \\\hline
+MSE    & $\lVert\uv - \vv\rVert_2^2$ \\
+Categorical cross-entropy & $-\sum_{j} u_j\log(v_j)$     
+\end{tabular}
+\end{table}
+
+\subsection{Convolutional layers}
+Convolutional neural network (CNN) layers were introduced in \cite{lecun89} to provide an efficient learning method for 2D images.  By tying adjacent shifts of the same weights together in a way similar to that of a filter sliding across an input vector, convolutional layers are able to force the learning of features with an invariance to shifts in the input vector. In doing so, they also greatly reduce the model complexity (as measured by the number of free parameters in the layer's weight matrix) required to represent equivalent shift-invariant features using fully connected layers, reducing \ac{SGD} optimization complexity and improving generalization on appropriate datasets.
+
+In general, a convolutional layer consists of a set of $F$ filter weights $\Qm^f \in \RR^{a \times b}$, $f=1,\dots,F$ ($F$ is called the \emph{depth}), which generate each a so-called \emph{feature map} $\Ym^f \in \RR^{n' \times m'} $ from an input matrix $\Xm \in \RR^{n \times m}$ \footnote{In image processing, $\Xm$ is commonly a three-dimensional tensor with the third dimension corresponding to color channels. The filters weights are also three-dimensional and work on each input channels simultaneously.} according to the following convolution:
+\begin{equation}
+Y^f_{i,j} = \sum_{k=0}^{a-1} \sum_{\ell=0}^{b-1} Q^f_{a-k,b-\ell} X_{1+s(i-1)-k,1+s(j-1)-\ell}
+\end{equation}
+where $s\geq 1$ is an integer parameter called \emph{stride}, $n'=1+\lfloor \frac{n+a-2}{s}\rfloor$ and $m'=1+\lfloor \frac{m+b-2}{s}\rfloor$,  and it is assumed that $\Xm$ is padded with zeros, i.e., $X_{i,j}=0$ for all ${i\notin[1,n]}$ and ${j\notin[1,m]}$. The output dimensions can be reduced by either increasing the stride $s$ or by adding a \emph{pooling} layer. The pooling layer partitions $\Ym$ into $p\times p$ regions for each of which it computes a single output value, e.g., maximum or average value, or $L2$-norm. 
+
+For example, taking a vectorized grayscale image input consisting of $28\times 28$ pixels and connecting it to a dense layer with the same number of activations, results in a single weight matrix with $784 \times 784 = 614,656$ free parameters.   On the other hand, if we use a convolutional feature map containing six filters each sized $5\times 5$ pixels, we obtain a much reduced number of free parameters of $6\cdot 5 \cdot 5 = 150$.  For the right kind of dataset, this technique can be extremely effective. We will see an application of convolutional layers in Section~\ref{ssec:classification}. For more details on \acp{CNN}, we refer to \cite[Ch.~9]{Goodfellow-et-al-2016-Book}.
+
+\subsection{Machine learning libraries}\label{sec:ml-lib}
+In recent times, numerous tools and algorithms have emerged that make it easy to build and train large \acp{NN}. Tools to deploy such training routines from high level language to massively parallel \ac{GPU} architectures have been key enablers. Among these are Caffe \cite{jia2014caffe}, MXNet \cite{chen2015mxnet}, TensorFlow \cite{tensorflow2015-whitepaper}, Theano \cite{theano}, and Torch \cite{torch} (just to name a few), which allow for high level algorithm definition in various programming languages or configuration files, automatic differentiation of training loss functions through arbitrarily large networks, and compilation of the network's forwards and backwards passes into hardware optimized concurrent dense matrix algebra kernels. Keras \cite{chollet2015} provides an additional layer of \ac{NN} primitives with Theano and TensorFlow as its back-end. It has a highly customizable interface to quickly experiment with and deploy deep \acp{NN}, and has become our primary tool used to generate the numerical results for this manuscript \cite{radioML}.
+
+\subsection{Network dimensions and training}
+\label{ssec:training}
+The term ``deep'' has become common in recent \ac{NN} literature, referring to the number of sequential layers within a network (but also more generally to the methods commonly used to train such networks). Depth relates directly to the number of iterative operations performed on input data through sequential layers' transfer functions. While deep networks allow for numerous iterative transforms on the data, a minimum latency network would likely be as shallow as possible. ``Width'' is used to describe the number of output activations per layer, or for all layers on average, and relates directly to the memory required by each layer.
+
+Best practice training methods have varied over the years, from direct solution techniques over gradient descent to genetic algorithms, each having been favored or considered at one time (see \cite[Ch.~1.2]{Goodfellow-et-al-2016-Book} for a short history of \ac{DL}). Layer-by-layer pre-training \cite{hinton2006fast} was also a recently popular method for scaling training to larger networks where backpropagation once struggled. However, most systems today are able to train networks which are both wide and deep directly using backpropagation and \ac{SGD} methods with adaptive learning rates (e.g., Adam \cite{kingma2014adam}), regularization methods to prevent overfitting (e.g., Dropout \cite{srivastava2014dropout}), and activations functions which reduce gradient issues (e.g., ReLU \cite{nair2010rectified}).

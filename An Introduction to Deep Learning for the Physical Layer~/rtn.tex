@@ -1,0 +1,84 @@
+\subsection{Radio transformer networks for augmented signal processing algorithms}\label{ssec:rtn}
+\begin{figure*}
+\centering
+\includegraphics[width=0.65\textwidth]{radio_transformer}
+\caption{A radio receiver represented as an RTN. The input $\yv$ first runs through a parameter estimation network $g_\omega(\yv)$, has a known transform $t(\yv,\omegav)$ applied to generate the canonicalized signal $\overline{\yv}$, and then is classified in the discriminative network $g(\overline{\yv})$ to produce the output $\hat{s}$. \label{fig:rtn}}
+\end{figure*} 
+
+
+Many of the physical phenomena undergone in a communications channel and in transceiver hardware can be inverted using compact parametric models/transformations. 
+Widely used transformations include re-sampling to estimated symbol/clock timing, mixing with an estimated carrier tone, and convolving with an inverse channel impulse response.
+The estimation processes for parameters to seed these transformations (e.g., frequency offset, symbol timing, impulse response) is often very involved and specialized based on signal specific properties and/or information from pilot tones (see, e.g., \cite{meyr1998digital}). 
+
+One way of augmenting \ac{DL} models with expert propagation domain knowledge but not signal specific assumptions is through the use of an \ac{RTN} as shown in Fig.~\ref{fig:rtn}. An RTN consists of three parts: (i) a learned parameter estimator $g_{\boldsymbol\omegav}:\RR^{n} \mapsto \RR^{p}$ which computes a parameter vector $\omegav\in \RR^{p}$ from its input $\yv$, (ii) a parametric transform $t: \RR^{n} \times \RR^{p}\mapsto \RR^{n'}$ that applies a deterministic (and differentiable) function to $\yv$ which is parametrized by $\omegav$ and suited to the propagation phenomena, and (iii) a learned discriminative network $g:\RR^{n'} \mapsto \Mc$ which produces the estimate $\hat{s}$ of the transmitted message (or other label information) from the canonicalized input $\overline{\yv}\in\RR^{n'}$. By allowing the parameter estimator $g_{\boldsymbol\omegav}$ to take the form of an \ac{NN}, we can train the system end-to-end to optimize for a given loss function. Importantly, the training process of such an \ac{RTN} does not seek to directly improve the parameter estimation itself but rather optimizes the way the parameters are estimated to obtain the best end-to-end performance (e.g., \ac{BLER}). While the example above describes an \ac{RTN} for receiver-side processing, it can similarly be used wherever parametric transformations seeded by estimated parameters are needed. \acp{RTN} are a form of learned feed-forward attention inspired by Spatial Transformer Networks (STNs) \cite{jaderberg2015spatial} which have worked well for computer vision problems. 
+
+The basic functioning of an \ac{RTN} is best understood from a simple example, such as the problem of phase offset estimation and compensation. Let $\yv_c=e^{j\varphi}\tilde{\yv}_c\in\CC^{n}$ be a vector of IQ samples that have undergone a phase rotation by the phase offset $\varphi$, and let $\yv=[\Re\{\yv\}\tp, \Im\{\yv\}\tp]\tp\in\RR^{2n}$. The goal of $g_{\boldsymbol\omegav}$ is to estimate a scalar $\hat{\varphi} = \omegav= g_{\boldsymbol\omegav}(\yv)$ that is close to the phase offset $\varphi$, which is then used by the parametric transform $t$ to compute $\bar{\yv}_c = e^{-j\hat{\varphi}}\yv_c$. The canonicalized signal $\bar{\yv}=[\Re\{\bar{\yv}_c\}\tp, \Im\{\bar{\yv}_c\}\tp]\tp$ is thus given by 
+\begin{align}
+\bar{\yv} &= t(\hat{\varphi}, \yv)= \begin{bmatrix}
+\cos(\hat{\varphi})\Re\{\bar{\yv}_c\} + \sin(\hat{\varphi})\Im\{\bar{\yv}_c\}\\
+\cos(\hat{\varphi})\Im\{\bar{\yv}_c\} - \sin(\hat{\varphi})\Re\{\bar{\yv}_c\}
+\end{bmatrix}
+\end{align}
+and then fed into the discriminative network $g$ for further processing, such as classification.  
+
+A compelling example demonstrating the advantages of \acp{RTN} is shown in Fig.~\ref{fig:rayleigh} which compares the \ac{BLER} of an autoencoder (8,4)\footnote{We assume complex-valued channel uses, so that transmitter and receiver have $2n$ real-valued inputs and outputs.} with and without \ac{RTN} over a multipath fading channel with $L=3$ channel taps. That is, the received signal $\yv=[\Re\{\yv_c\}\tp,\Im\{\yv_c\}\tp]\tp\in\RR^{2n}$ is given as 
+\begin{equation}\label{eq:rayleigh_channel}
+y_{c,i}=\sum_{\ell=1}^{L}h_{c,\ell}x_{c,i-\ell+1}+n_{c,i}
+\end{equation}
+where ${\hv_c\sim\Cc\Nc(0,L^{-1}\Id_L)}$ are i.i.d.\@ Rayleigh fading channel taps, ${\nv_c\sim\Cc\Nc(0,(RE_b/N_0)^{-1}\Id_n)}$ is receiver noise, and $\xv_c\in\CC^n$ is the transmitted signal, where we assume in \eqref{eq:rayleigh_channel} $x_{c,i}=0$ for $i\le 0$. 
+Here, the goal of the parameter estimator is to predict a complex-valued vector $\omegav_c$ (represented by $2L$ real values) that is used in the transformation layer to compute the complex convolution of $\yv_c$ with $\omegav_c$. Thus, the \ac{RTN} tries to equalize the channel output through inverse filtering in order to simplify the task of the discriminative network. We have implemented the estimator as an \ac{NN} with two dense layers with $\tanh$ activations followed by a dense output layer with linear activations.  
+
+ While the plain autoencoder struggles to meet the performance of differential BPSK (DBPSK) with maximum likelihood sequence estimation (MLE) and a Hamming (7,4) code, the autoencoder with \ac{RTN} outperforms it. Another advantage of \acp{RTN} is faster training convergence which can be seen from Fig.~\ref{fig:rtn_cae} that compares the validation loss of the autoencoder with and without \ac{RTN} as a function of the training epochs. We have observed in our experiments that the autoencoder with \ac{RTN} consistently outperforms the plain autoencoder, independently of the chosen hyper-parameters. However, the performance differences diminish when the encoder and decoder networks are made wider and trained for more iterations. Although there is theoretically nothing an \ac{RTN}-augmented \ac{NN} can do that a plain \ac{NN} cannot, the \ac{RTN} helps by incorporating domain knowledge to simplify the target manifold, similar to the role of convolutional layers in imparting translation invariance where appropriate. This leads to a simpler search space and improved generalization. 
+
+The autoencoder and \ac{RTN} as presented above can be easily extended to operate directly on IQ samples rather than symbols to effectively deal with problems such as pulse shaping, timing-, frequency- and phase-offset compensation. This is an exciting and promising area of research that we leave to future investigations. Interesting applications of this approach could also arise in optical communications dealing with highly non-linear channel impairments that are notoriously difficult to model and compensate for \cite{estaran2016artificial}.
+ 
+\begin{figure}
+ \centering
+ \begin{tikzpicture}
+  \begin{semilogyaxis}[
+    xmin=0,
+    xmax=20,
+    ymin=0.0001,
+    ymax=1,
+    grid=major,
+    xlabel={$E_b/N_0$\,[dB]},
+    ylabel={Block error rate},
+    legend pos=south west,
+    legend cell align={left},
+    ]
+   \addplot[black, mark=*, thick] 
+    table [x=xa, y=ya, col sep=comma]{autoencoder_rtn_L3_8_4.csv};
+   \addplot[red, mark=o, mark options={solid}, thick, dashed] 
+    table [x=xb, y=yb, col sep=comma]{autoencoder_rtn_L3_8_4.csv};   
+   \addplot[blue, mark=square, thick] 
+    table [x=xc, y=yc, col sep=comma]{autoencoder_rtn_L3_8_4.csv};      
+   \legend{{Autoencoder (8,4)}, {DBPSK(8,7) MLE + Hamming(7,4)}, {Autoencoder (8,4) + RTN}, {Coherent BPSK (8,8)}}
+     \end{semilogyaxis}
+ \end{tikzpicture}
+ \caption{BLER versus $E_b/N_0$ for various communication schemes over a channel with $L=3$ Rayleigh fading taps}\label{fig:rayleigh}
+\end{figure}
+
+
+\begin{figure}
+ \centering
+ \begin{tikzpicture}
+  \begin{axis}[
+    xmin=0,
+    xmax=100,
+    ymin=0,
+    ymax=1,
+    grid=major,
+    xlabel={Training epoch},
+    ylabel={Categorical cross-entropy loss},
+    legend pos=north east,
+    legend cell align={left},
+    ]
+   \addplot[blue, thick] 
+    table [x=xa, y=ya, col sep=comma]{autoencoder_rtn_L3_8_4_training_curve.csv};
+    \addplot[red, very thick, dashed] 
+    table [x=xb, y=yb, col sep=comma]{autoencoder_rtn_L3_8_4_training_curve.csv};
+   \legend{{Autoencoder},{Autoencoder + RTN}}
+  \end{axis}
+ \end{tikzpicture}
+ \caption{Autoencoder training loss with and without RTN}\label{fig:rtn_cae}
+\end{figure}

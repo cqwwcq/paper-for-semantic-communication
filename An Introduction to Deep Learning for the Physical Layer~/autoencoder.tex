@@ -1,0 +1,130 @@
+\subsection{Autoencoders for end-to-end communications systems}\label{ssec:ae}
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.45\textwidth]{communications_system}
+\caption{A simple communications system consisting of a transmitter and a receiver connected through a channel\label{fig:communications_system}}
+\end{figure}
+
+\begin{figure*}
+\centering
+\includegraphics[width=0.65\textwidth]{ae_awgn}
+\caption{A communications system over an AWGN channel represented as an autoencoder. The input $s$ is encoded as a one-hot vector, the output is a probability distribution over all possible messages from which the most likely is picked as output $\hat{s}$. \label{fig:ae_awgn}}
+\end{figure*} 
+
+In its simplest form, a communications system consists of a transmitter, a channel, and a receiver, as shown in Fig.~\ref{fig:communications_system}. The transmitter wants to communicate one out of $M$ possible messages $s\in \Mc=\{1,2,...,M\}$ to the receiver making $n$ discrete uses of the channel. To this end, it applies the transformation $f: \Mc \mapsto \RR^{n}$ to the message $s$ to generate the transmitted signal $\xv=f(s)\in\RR^{n}$.\footnote{We focus here on real-valued signals only. Extensions to complex-valued signals are discussed in Section~\ref{sec:discussion}. Alternatively, one can consider a mapping to $\RR^{2n}$, which can be interpreted as a concatenation of the real and imaginary parts of $\xv$. This approach is adopted in Sections~\ref{ssec:interference_channel}, \ref{ssec:rtn}, and \ref{ssec:classification}.} Generally, the hardware of the transmitter imposes certain constraints on $\xv$, e.g., an energy constraint $\lVert \xv \rVert_2^2 \le n$, an amplitude constraint $| x_i | \le 1\, \forall i$, or an average power constraint $\EE\LSB |x_i|^2 \RSB\le 1\,\forall i $. The communication rate of this communications system is $R=k/n$\,[bit/channel~use], where $k=\log_2(M)$. In the sequel, the notation ($n$,$k$) means that a communications system sends one out of $M=2^k$ messages (i.e., $k$ bits) through $n$ channel uses. The channel is described by the conditional probability density function $p(\yv|\xv)$, where $\yv\in\RR^n$ denotes the received signal. Upon reception of $\yv$, the receiver applies the transformation $g:\RR^n \mapsto \Mc$ to produce the estimate $\hat{s}$ of the transmitted message $s$.
+  
+From a \ac{DL} point of view, this simple communications system can be seen as a particular type of \emph{autoencoder} \cite[Ch.~14]{Goodfellow-et-al-2016-Book}. Typically, the goal of an autoencoder is to find a low-dimensional representation of its input at some intermediate layer which allows reconstruction at the output with minimal error. In this way, the autoencoder learns to non-linearly compress and reconstruct the input. In our case, the purpose of the autoencoder is different. It seeks to learn representations $\xv$ of the messages $s$ that are robust with respect to the channel impairments mapping $\xv$ to $\yv$ (i.e., noise, fading, distortion, etc.), so that the transmitted message can be recovered with small probability of error. In other words, while most autoencoders remove redundancy from input data for compression, this autoencoder (the ``channel autoencoder'') often adds redundancy, learning an intermediate representation robust to channel perturbations.
+
+An example of such an autoencoder is shown in Fig.~\ref{fig:ae_awgn}. Here, the transmitter consists of a feedforward \ac{NN} with multiple dense layers followed by a normalization layer that ensures that physical constraints on $\xv$ are met. Note that the input $s$ to the transmitter is encoded as a \emph{one-hot vector} $\onev_s\in\RR^{M}$, i.e., an $M$-dimensional vector, the $s$th element of which is equal to one and zero otherwise. The channel is represented by an additive noise layer with a fixed variance $\beta=(2RE_b/N_0)^{-1}$, where $E_b/N_0$ denotes the energy per bit ($E_b$) to noise power spectral density ($N_0$) ratio. The receiver is also implemented as a feedforward \ac{NN}. Its last layer uses a softmax activation whose output $\pv\in(0,1)^{M}$ is a probability vector over all possible messages. The decoded message $\hat{s}$ corresponds then to the index of the element of $\pv$ with the highest probability. The autoencoder can then be trained end-to-end using \ac{SGD} on the set of all possible messages $s\in\Mc$ using the well suited categorical cross-entropy loss function between $\onev_s$ and $\pv$.\footnote{A more memory-efficient approach to implement this architecture is by replacing the one-hot encoded input and the first dense layer by an \emph{embedding} that turns message indices into vectors. The loss function can then be replaced by the \emph{sparse categorical cross-entropy} that accepts message indices rather than one-hot vectors as labels. This was done in our experiments \cite{radioML}.}
+
+
+
+Fig.~\ref{fig:nn_vs_hamming} compares the block error rate (\ac{BLER}), i.e., ${\Pr(\hat{s}\neq s)}$, of a communications system employing binary phase-shift keying (BPSK) modulation and a Hamming~(7,4) code with either binary hard-decision decoding or maximum likelihood  decoding (MLD) against the \ac{BLER} achieved by the trained autoencoder~(7,4) (with fixed energy constraint $\lVert \xv \rVert_2^2 = n$). Both systems operate at rate $R=4/7$. For comparison, we also provide the \ac{BLER} of uncoded BPSK~(4,4). This result shows that the autoencoder has learned without any prior knowledge an encoder and decoder function that together achieve the same performance as the Hamming~(7,4) code with MLD. The layout of the autoencoder is provided in Table~\ref{tab:ae-layout}. 
+Although a single layer can represent the same mapping from message index to corresponding transmit vector, our experiments have shown that \ac{SGD} converges to a better global solution using two transmit layers instead of one. This increased dimension parameter search space may actually help to reduce likelihood of convergence to sub-optimal minima by making such solutions more likely to emerge as saddle points during optimization \cite{dauphin2014identifying}.
+Training was done at a fixed value of $E_b/N_0=7\,$dB (cf. Section~\ref{ssec:data-loss-snr}) using Adam \cite{kingma2014adam} with learning rate $0.001$. We have observed that increasing the batch size during training helps to improve accuracy. For all other implementation details, we refer to the source code \cite{radioML}. 
+
+
+\begin{figure*}[t!]
+\begin{subfigure}{0.5\textwidth}
+ \begin{tikzpicture}
+  \begin{semilogyaxis}[
+    xmin=-4,
+    xmax=8,
+    ymin=0.00001,
+    ymax=1,
+    grid=major,
+    xlabel={$E_b/N_0$\,[dB]},
+    ylabel={Block error rate},
+    legend pos=south west,
+    legend cell align={left},
+    ]
+   \addplot[black, thick] 
+    table [x=xa, y=ya, col sep=comma]{autoencoder_vs_hamming.csv};
+   \addplot[blue, very thick, dashdotted] 
+    table [x=xb, y=yb, col sep=comma]{autoencoder_vs_hamming.csv};
+   \addplot[red, only marks, mark size={1.5}] 
+    table [x=xc, y=yc, col sep=comma]{autoencoder_vs_hamming.csv};
+   \addplot[blue, densely dashed, thick] 
+    table [x=xd, y=yd, col sep=comma]{autoencoder_vs_hamming.csv};
+   \legend{{Uncoded BPSK (4,4)},{Hamming (7,4) Hard Decision}, {Autoencoder (7,4)}, {Hamming (7,4) MLD}}
+  \end{semilogyaxis}
+ \end{tikzpicture}\vskip-2mm
+ \caption{}\label{fig:nn_vs_hamming}
+\end{subfigure}
+\begin{subfigure}{0.5\textwidth}
+ \begin{tikzpicture}
+  \begin{semilogyaxis}[
+    xmin=-2,
+    xmax=10,
+    ymin=0.00001,
+    ymax=1,
+    grid=major,
+    xlabel={$E_b/N_0$\,[dB]},
+    ylabel={Block error rate},
+    legend pos=south west,
+    legend cell align={left},
+    ]
+   \addplot[black, thick] 
+    table [x=xa, y=ya, col sep=comma]{autoencoder_vs_bpsk_8_8.csv};
+   \addplot[red, mark=o, mark size={1.5}, thick] 
+    table [x=xb, y=yb, col sep=comma]{autoencoder_vs_bpsk_8_8.csv};   
+   \addplot[black, densely dashed, very thick] 
+    table [x=xa, y=ya, col sep=comma]{autoencoder_vs_bpsk_2_2.csv};
+   \addplot[red, only marks, mark size={1.5}, mark=square, thick] 
+    table [x=xb, y=yb, col sep=comma]{autoencoder_vs_bpsk_2_2.csv};      
+   \legend{{Uncoded BPSK (8,8)}, {Autoencoder (8,8)}, {Uncoded BPSK (2,2)}, {Autoencoder (2,2)}}
+  \end{semilogyaxis}
+ \end{tikzpicture}\vskip-2mm
+ \caption{}\label{fig:nn_vs_bpsk}
+ \end{subfigure}
+ \caption{BLER versus $E_b/N_0$ for the autoencoder and several baseline communication schemes}
+\end{figure*}
+
+Fig.~\ref{fig:nn_vs_bpsk} shows a similar comparison but for an (8,8) and (2,2) communications system, i.e., $R=1$. Surprisingly, while the autoencoder achieves the same \ac{BLER} as uncoded BPSK for (2,2), it outperforms the latter for (8,8) over the full range of $E_b/N_0$. This implies that it has learned some joint coding and modulation scheme, such that a coding gain is achieved. For a truly fair comparison, this result should be compared to a higher-order modulation scheme using a channel code (or the optimal sphere packing in eight dimensions). A detailed performance comparison for various channel types and parameters $(n,k)$ with different baselines is out of the scope of this paper and left to future investigations.
+
+Fig.~\ref{fig:ae_consts} shows the learned representations $\xv$ of all messages for different values of $(n,k)$ as complex constellation points, i.e., the $x$- and $y$-axes correspond to the first an second transmitted symbols, respectively. In Fig.~\ref{fig:ae_consts}d for $(7,4)$, we depict the seven-dimensional message representations using a two-dimensional \ac{t-SNE}\cite{maaten2008visualizing} of the noisy observations $\yv$ instead.
+Fig.~\ref{fig:ae_consts}a shows the simple $(2,2)$ system which converges rapidly to a classical \ac{QPSK} constellation with some arbitrary rotation.  Similarly, Fig.~\ref{fig:ae_consts}b shows a $(4,2)$ system which leads to a rotated 16-PSK constellation. The impact of the chosen normalization becomes clear from Fig.~\ref{fig:ae_consts}c for the same parameters but with an average power normalization instead of a fixed energy constraint (that forces the symbols to lie on the unit circle). This results in an interesting mixed pentagonal/hexagonal grid arrangement (with indistinguishable \ac{BLER} performance from 16-QAM). 
+The constellation has a symbol in the origin surrounded by five equally spaced nearest neighbors, each of which has six almost equally spaced neighbors.
+ Fig.~\ref{fig:ae_consts}d for $(7,4)$ shows that the \ac{t-SNE} embedding of $\yv$ leads to a similarly shaped arrangement of clusters.
+
+The examples of this section treat the communication task as a classification problem and the representation of $\sv$ by an $M$-dimensional vector becomes quickly impractical for large $M$. To circumvent this problem, it is possible to use more compact representations of $\sv$ such as a binary vector with $\log_2(M)$ dimensions. In this case, output activation functions such as sigmoid and loss functions such as MSE or binary cross-entropy are more appropriate. 
+Nevertheless, scaling such an architecture to very large values of $M$ remains challenging due 
+to the size of the training set and model.
+% this last setence seems a bit off on its own ¯\_(ツ)_/¯
+We recall that a very important property of the autoencoder is also that it can learn to communicate over \emph{any} channel, even for which no information-theoretically optimal scheme is known.
+
+
+\begin{figure}
+\centering
+\begin{tabular}{c}
+\includegraphics[width=0.22\textwidth]{const_ae_QPSK}        
+ \includegraphics[width=0.22\textwidth]{const_ae_16PSK}        
+\\[-5pt]   
+\footnotesize{\hskip4.3mm(a)} \hskip36.8mm  \footnotesize{(b)} 
+ \\
+\includegraphics[width=0.22\textwidth]{const_ae_16QAM} 
+\includegraphics[width=0.22\textwidth]{const_ae_4_7_2_symbol} 
+\\[-5pt]   
+\footnotesize{\hskip4.3mm(c)} \hskip36.8mm  \footnotesize{(d)} 
+\end{tabular}
+\caption{Constellations produced by autoencoders using parameters $(n,k)$: (a) $(2,2)$ (b) $(2,4)$, (c) $(2,4)$ with average power constraint, (d) $(7, 4)$ 2-dimensional t-SNE embedding of received symbols.}\label{fig:ae_consts}
+\end{figure}
+
+
+\begin{table}
+\renewcommand{\arraystretch}{1.2} 
+\centering
+\caption{Layout of the autoencoder used in Figs.~\ref{fig:nn_vs_hamming} and \ref{fig:nn_vs_bpsk}. It has ${(2M+1)(M+n)+2M}$ trainable parameters, resulting in 62, 791, and 135,944 parameters for the (2,2), (7,4), and (8,8) autoencoder, respectively.
+}
+\label{tab:ae-layout}
+\begin{tabular}{l|c}
+ Layer    & Output dimensions    \\\hline
+ Input & $M$ \\
+ Dense + ReLU & $M$ \\
+ Dense + linear & $n$ \\
+ Normalization & $n$ \\\hline
+ Noise & $n$ \\\hline
+ Dense + ReLU & $M$ \\
+ Dense + softmax & $M$
+\end{tabular}
+\end{table}

@@ -1,0 +1,96 @@
+\subsection{Autoencoders for multiple transmitters and receivers}\label{ssec:interference_channel}
+\begin{figure}
+\centering
+\includegraphics[width=0.48\textwidth]{ae_ic}
+\caption{The two-user interference channel seen as a combination of two interfering autoencoders that try to reconstruct their respective messages \label{fig:ae_ic}}
+\end{figure}
+
+The autoencoder concept from Section~\ref{ssec:ae}, can be readily extended to multiple transmitters and receivers that share a common channel. As an example, we consider here the two-user \ac{AWGN} interference channel as shown in Fig.~\ref{fig:ae_ic}. Transmitter~1 wants to communicate message $s_1\in\mathbb{M}$ to Receiver~1 while Transmitter~2 wants to communicate message $s_2\in\mathbb{M}$ to Receiver~2.\footnote{Extensions to $K$ users with possibly different rates, i.e., $s_k\in\mathbb{M}_k\,\forall k$, as well as to other channel types are straightforward.} Both transmitter-receiver pairs are implemented as \acp{NN} and the only difference with respect to the autoencoder from the last section is that the transmitted messages $\xv_1, \xv_2 \in \mathbb{C}^n$ now interfere at the receivers, resulting in the noisy observations
+\begin{align}
+ \yv_1 &= \xv_1 + \xv_2 + \nv_1\\
+ \yv_2 &= \xv_2 + \xv_1 + \nv_2
+\end{align}
+where $\nv_1,\nv_1\sim\Cc\Nc(0,\beta\Id_n)$ is Gaussian noise. For simplicity, we have adopted the complex-valued notation, rather than considering real-valued vectors of size $2n$. That is, the notation $(n,k)$ means each of the $2^k$ messages is transmitted over $n$ complex-valued channel uses. Denote by
+\begin{equation}
+l_1 = -\log\LB\LSB\hat{\sv}_1\RSB_{s_1}\RB, \quad l_2 = -\log\LB\LSB\hat{\sv}_2\RSB_{s_2}\RB
+\end{equation}
+the individual cross-entropy loss functions of the first and second transmitter-receiver pair, respectively, and by $\tilde{L}_1(\thetav_t)$, $\tilde{L}_2(\thetav_t)$ the associated losses for mini-batch $t$ (cf.~\eqref{eq:def_loss}). In such a context, it is less clear how one should train two coupled autoencoders with conflicting goals. One approach consists of minimizing a weighted sum of both losses, i.e., $\tilde{L} = \alpha \tilde{L}_1 + (1-\alpha) \tilde{L}_2$ for some $\alpha\in[0,1]$. If one would minimize $\tilde{L}_1$ alone (i.e., $\alpha=1$), Transmitter~2 would learn to transmit a constant signal independent of $s_2$ that Receiver~1 could simply subtract from $\yv_1$. The opposite is true for $\alpha=0$. However, giving equal weight to both losses (i.e., $\alpha=0.5$) does not necessarily result in equal performance. We have observed in our experiments that it generally leads to highly unfair and suboptimal solutions. For this reason, we have adopted dynamic weights $\alpha_t$ for each mini-batch $t$:
+\begin{align}
+\alpha_{t+1} = \frac{\tilde{L}_1(\thetav_t)}{\tilde{L}_1(\thetav_t) + \tilde{L}_2(\thetav_t)},\quad t>0
+\end{align}
+where $\alpha_0=0.5$. Thus, the smaller $\tilde{L}_1(\thetav_t)$ is compared to $\tilde{L}_2(\thetav_t)$, the smaller is its weight $\alpha_{t+1}$ for the next mini-batch. There are many other possibilities to train such a system and we do not claim any optimality of our approach. However, it has led in our experiments to the desired result of identical \acp{BLER} for both transmitter-receiver pairs. 
+
+
+
+\begin{figure}
+ \centering
+ \begin{tikzpicture}
+  \begin{semilogyaxis}[
+    xmin=0,
+    xmax=14,
+    ymin=0.00001,
+    ymax=1,
+    grid=major,
+    xlabel={$E_b/N_0$\,[dB]},
+    ylabel={Block error rate},
+    legend columns=3,
+    legend cell align=left,
+    legend style={
+    		at={(1,1.04)},
+    		anchor=south east
+    		},
+    ]
+   \addplot[black, thick] 
+    table [x=xa, y=ya, col sep=comma]{ic_vs_timesharing_n1_k1.csv};    
+   
+   
+ \addplot[black, thick, densely dotted] 
+    table [x=xa, y=ya, col sep=comma]{ic_vs_timesharing_n2_k2.csv};
+ 
+    
+ \addplot[black, thick, densely dashdotted] 
+    table [x=xa, y=ya, col sep=comma]{ic_vs_timesharing_n4_k4.csv};
+    
+ \addplot[red, thick, densely dashdotted, mark=square, mark size=1.5, mark options=solid] 
+    table [x=xb, y=yb, col sep=comma]{ic_vs_timesharing_n4_k4.csv};  
+    
+ \addplot[black, thick, dashed] 
+    table [x=xa, y=ya, col sep=comma]{ic_vs_timesharing_n4_k8.csv};  
+
+ \addplot[red, thick, dashed,  mark=o, mark size=1.5, mark options=solid] 
+    table [x=xb, y=yb, col sep=comma]{ic_vs_timesharing_n4_k8.csv};
+
+\legend{{TS/AE $(1,1)$}, {TS/AE $(2,2)$}, {TS $(4,4)$}, {AE $(4,4)$}, {TS $(4,8)$}, {AE $(4,8)$}}
+
+  \end{semilogyaxis}
+ \end{tikzpicture}
+ \caption{\ac{BLER} versus $E_b/N_0$ for the two-user interference channel achieved by the autoencoder (AE) and $2^{2k/n}$-\ac{QAM} time-sharing (TS) for different parameters $(n,k)$}\label{fig:ic_vs_timesharing}
+\end{figure}
+
+Fig.~\ref{fig:ic_vs_timesharing} shows the \ac{BLER} of one of the autoencoders (denoted by AE) as a function of $E_b/N_0$ for the sets of parameters $(n,k)=\{(1,1), (2,2), (4,4), (4,8)\}$. The \ac{NN}-layout for both autoencoders is that provided in Table~\ref{tab:ae-layout} by letting $n=2n$. We have used an average power constraint to be competitive with higher-order modulation schemes (cf.~Fig.~\ref{fig:ae_consts}c). As a baseline for comparison, we provide the \ac{BLER} of uncoded $2^{2k/n}$-\ac{QAM} that has the same rate when used together with time-sharing (TS) between both transmitters.\footnote{For $(1,1)$, $(2,2)$, and $(4,4)$, each transmitter sends a 4-\ac{QAM} (i.e., \ac{QPSK}) symbol on every other channel use. For $(4,8)$, 16-\ac{QAM} is used instead.} While the autoencoder and time-sharing have identical \acp{BLER} for $(1,1)$ and $(2,2)$, the former achieves substantial gains of around $0.7\,$dB for $(4,4)$ and $1\,$dB for $(4,8)$ at a \ac{BLER} of $10^{-3}$. The reasons for this are similar to those explained in Section~\ref{ssec:ae}. 
+
+It is interesting to have a look at the learned message representations which are shown in Fig.~\ref{fig:ic_constellations}. For $(1,1)$, the transmitters have learned to use \ac{BPSK}-like constellations in orthogonal directions (with an arbitrary rotation around the origin). This achieves the same performance as \ac{QPSK} with time-sharing. However, for $(2,2)$, the learned constellations are not orthogonal anymore and can be interpreted as some form of super-position coding. For the first symbol, Transmitter~1 uses high power and Transmitter~2 low power. For the second symbol, the roles are changed. For $(4,4)$ and $(4,8)$, the constellations are more difficult to interpret, but we can see that the constellations of both transmitters resemble ellipses with orthogonal major axes and varying focal distances. This effect is more visible for $(4,8)$ than for $(4,4)$ because of the increased number of constellation points. An in-depth study of learned constellations and how they are impacted by the chosen normalization and \ac{NN} weight initializations is out of the scope of this paper but a very interesting topic of future investigations.
+
+We would like to point out that one can easily consider other types of multi-transmitter/receiver communications systems with this approach. These comprise, the general \ac{MAC} and \ac{BC}, as well as systems with jammers and eavesdroppers. As soon as some of the transmitters and receivers are non-cooperative, adversarial training strategies could be adopted (see \cite{goodfellow2014generative,abadi2016learning}).
+
+
+
+\begin{figure}
+\centering
+\begin{tabular}{l}
+  \hskip-3mm\includegraphics[width=0.125\textwidth]{const_n1_k1_symbol1}        \hskip7mm\includegraphics[width=0.125\textwidth]{const_n2_k2_symbol1} 
+   \hskip-2mm\includegraphics[width=0.125\textwidth]{const_n2_k2_symbol2} \\[-5pt]   
+ \hskip8mm \footnotesize{(a)} \hskip37mm  \footnotesize{(b)}\\[-8pt] 
+ \\
+\hskip-3mm\includegraphics[width=0.125\textwidth]{const_n4_k4_symbol1}         \hskip-2mm\includegraphics[width=0.125\textwidth]{const_n4_k4_symbol2} 
+    \hskip-2mm\includegraphics[width=0.125\textwidth]{const_n4_k4_symbol3}
+    \hskip-2mm\includegraphics[width=0.125\textwidth]{const_n4_k4_symbol4}\\[-5pt]
+     \hskip40mm \footnotesize{(c)}
+      \\
+\hskip-3mm\includegraphics[width=0.125\textwidth]{const_n4_k8_symbol1}         \hskip-2mm\includegraphics[width=0.125\textwidth]{const_n4_k8_symbol2} 
+    \hskip-2mm\includegraphics[width=0.125\textwidth]{const_n4_k8_symbol3}
+    \hskip-2mm\includegraphics[width=0.125\textwidth]{const_n4_k8_symbol4}\\[-5pt]
+     \hskip40mm \footnotesize{(d)}
+\end{tabular}
+\caption{Learned constellations for the two-user interference channel with parameters (a) $(1,1)$, (b) $(2,2)$, (c) $(4,4)$, and (d) $(4,8)$. The constellation points of Transmitter~1 and 2 are represented by red dots and black crosses, respectively.}\label{fig:ic_constellations}
+\end{figure}

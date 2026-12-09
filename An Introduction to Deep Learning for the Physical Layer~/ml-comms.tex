@@ -1,0 +1,46 @@
+\documentclass[journal, final]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[final]{graphicx}
+\usepackage{subcaption}
+\usepackage{mathtools}
+\usepackage{amsmath,amstext,amsfonts,amssymb}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\usepackage{filecontents}
+\usepackage{hyperref}
+\usepackage[english]{babel}
+\usepackage[nolist]{acronym} 
+
+\input{macros}
+\input{abbreviations}
+
+\begin{document}
+ 
+
+
+% Title
+\title{An Introduction to Deep Learning \\for the Physical Layer}
+
+\author{Tim~O'Shea,~\IEEEmembership{Senior Member,~IEEE,} and Jakob~Hoydis,~\IEEEmembership{Member,~IEEE}%
+
+\thanks{T.~O'Shea is with the Bradley Department of Electrical and Computer Engineering, Virginia Tech and DeepSig, Arlington, VA, US (oshea@vt.edu).}%
+
+\thanks{J.~Hoydis is with Nokia Bell Labs, Route de Villejust, 91620 Nozay, France (jakob.hoydis@nokia-bell-labs.com).}}
+\maketitle
+
+\input{abstract}
+
+\acresetall
+\input{introduction_new}
+
+\input{background_new}
+
+\input{examples}
+
+\input{discussion}
+
+\input{conclusion}
+\IEEEtriggeratref{52}
+\bibliographystyle{IEEEtran}
+\bibliography{IEEEabrv,bibliography}
+\end{document}
